@@ -1,4 +1,4 @@
-const CACHE = 'freq-tracker-v10';
+const CACHE = 'freq-tracker-v13';
 const CORE_ASSETS = [
   './',
   './index.html',

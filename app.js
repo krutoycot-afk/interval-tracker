@@ -5,8 +5,6 @@
   const LEGACY_KEY = 'freq_tracker_v8';
   const GOAL_KEY = 'freq_goal_v9';
   const THEME_KEY = 'freq_theme_v9';
-  const NOTIFY_KEY = 'freq_last_notified_v9';
-  const NOTIFY_CFG = 'freq_notify_cfg_v9';
   const OWNER_PWD_KEY = 'freq_owner_pwd_v8';
   const MODE_KEY = 'freq_mode_session_v8';
 
@@ -74,7 +72,6 @@
     appRoot.style.display = '';
     applyMode();
     render();
-    handleActionParam();
   }
   function enterMode(m){
     mode = m;
@@ -85,7 +82,7 @@
     const owner = isOwner();
     modeBadge.textContent = owner ? 'владелец' : 'наблюдатель';
     modeBadge.className = 'mode-badge' + (owner ? ' owner' : '');
-    ['btnAdd','btnClear','btnResetWeek','syncPush','btnImport'].forEach(id=>{
+    ['btnAdd','btnClear','btnResetWeek','syncPush','btnImport','syncTokenWrap'].forEach(id=>{
       const el = document.getElementById(id);
       if(el) el.style.display = owner ? '' : 'none';
     });
@@ -173,12 +170,6 @@
   }
   loadLocal();
 
-  let notifyCfg = {late:true, early:false, sched:false, time:'20:00'};
-  try{
-    const raw = JSON.parse(localStorage.getItem(NOTIFY_CFG) || 'null');
-    if(raw && typeof raw === 'object') notifyCfg = Object.assign(notifyCfg, raw);
-  }catch(e){}
-
   let histFilter = 'all';
   let histPage = 0;
   const PAGE_SIZE = 10;
@@ -194,7 +185,6 @@
         goalUpdatedAt: state.goalUpdatedAt
       }));
       localStorage.setItem(GOAL_KEY, String(state.goalIdx));
-      localStorage.setItem(NOTIFY_CFG, JSON.stringify(notifyCfg));
     }catch(e){ toast('Не удалось сохранить'); }
     if(!skipSync && window.TrackerSync) window.TrackerSync.schedulePush();
   }
@@ -305,9 +295,14 @@
     const nw = document.getElementById('nextWindow');
     if(sortedDesc.length){
       const last = startOfDay(sortedDesc[0]);
-      const from = new Date(last); from.setDate(from.getDate()+g.min);
-      const to = new Date(last); to.setDate(to.getDate()+g.max);
-      nw.textContent = `Следующее окно: ${fmt(from)} — ${fmt(to)}`;
+      const daysSinceLast = daysBetween(last, startOfDay(now));
+      if(daysSinceLast <= g.max){
+        const from = new Date(last); from.setDate(from.getDate()+g.min);
+        const to = new Date(last); to.setDate(to.getDate()+g.max);
+        nw.textContent = `Следующее окно: ${fmt(from)} — ${fmt(to)}`;
+      } else {
+        nw.textContent = 'Прогноз сброшен (интервал превышен)';
+      }
     } else nw.textContent = '';
 
     const st = document.getElementById('status');
@@ -348,22 +343,6 @@
         <div class="bd late"><span class="label">Поздно</span><span class="n">${lateCnt}</span></div>
       `;
     } else bd.innerHTML = '';
-
-    const ws = startOfWeek(now);
-    const we = new Date(ws); we.setDate(we.getDate()+7);
-    const weekDates = allDates.filter(d=>d>=ws && d<we);
-    document.getElementById('weekCount').innerHTML = `${weekDates.length} <span class="unit">/ 3</span>`;
-    const grid = document.getElementById('weekGrid');
-    grid.innerHTML = '';
-    for(let i=0;i<7;i++){
-      const day = new Date(ws); day.setDate(day.getDate()+i);
-      const done = allDates.some(d=>sameDay(d, day));
-      const today = sameDay(day, now);
-      const el = document.createElement('div');
-      el.className = 'day' + (done?' done':'') + (today?' today':'');
-      el.innerHTML = `<span class="d">${DOW_NAMES[i]}</span><span class="dot"></span>`;
-      grid.appendChild(el);
-    }
 
     renderHistory(g);
     renderChart(ints, g);
@@ -540,16 +519,26 @@
     const daysInMonth = new Date(y, m+1, 0).getDate();
     const prevDays = new Date(y, m, 0).getDate();
     const total = Math.ceil((firstDay + daysInMonth) / 7) * 7;
+
+    const todayStart = startOfDay(now);
     const forecast = new Set();
     let lastDay = null;
+    let forecastActive = false;
+
     if(sortedDesc.length){
       lastDay = startOfDay(sortedDesc[0]);
-      for(let d=g.min; d<=g.max; d++){
-        const f = new Date(lastDay); f.setDate(f.getDate()+d);
-        forecast.add(isoDate(f));
+      const daysSinceLast = daysBetween(lastDay, todayStart);
+      if(daysSinceLast <= g.max){
+        forecastActive = true;
+        for(let d=g.min; d<=g.max; d++){
+          const f = new Date(lastDay);
+          f.setDate(f.getDate()+d);
+          forecast.add(isoDate(f));
+        }
       }
     }
-    const todayStart = startOfDay(now);
+
+    const firstDayStart = sortedDesc.length ? startOfDay([...allDates].sort((a,b)=>a-b)[0]) : null;
     const cal = document.getElementById('cal');
     cal.innerHTML = '';
     for(let i=0;i<total;i++){
@@ -561,17 +550,15 @@
       const dayStart = startOfDay(d);
       const done = allDates.some(x=>sameDay(x, d));
       const today = sameDay(d, now);
-      const fc = forecast.has(isoDate(d));
+      const fc = forecastActive && forecast.has(isoDate(d));
       const isPast = dayStart < todayStart;
-      const isFutureOrToday = dayStart >= todayStart;
-      const afterFirstMark = sortedDesc.length ? dayStart > startOfDay([...allDates].sort((a,b)=>a-b)[0]) : false;
+      const afterFirstMark = firstDayStart ? dayStart > firstDayStart : false;
       let cls = 'cd';
       if(other) cls += ' other';
       if(done) cls += ' done';
       if(today) cls += ' today';
-      if(!done && !other){
-        if(fc && isFutureOrToday) cls += ' forecast-soft';
-        else if(isPast && afterFirstMark && (!lastDay || dayStart > lastDay)) cls += ' missed-soft';
+      if(!done && fc){
+        cls += ' forecast-soft';
       }
       const el = document.createElement('div');
       el.className = cls;
@@ -653,16 +640,6 @@
     }
   };
 
-  function handleActionParam(){
-    try{
-      const params = new URLSearchParams(location.search);
-      if(params.get('action') === 'add' && isOwner()){
-        openModal(null);
-        history.replaceState(null, '', location.pathname);
-      }
-    }catch(e){}
-  }
-
   // ============================================================
   // ЭКСПОРТ / ИМПОРТ / ПЕЧАТЬ
   // ============================================================
@@ -718,85 +695,6 @@
   document.getElementById('btnPrint').onclick = ()=> window.print();
 
   // ============================================================
-  // НАПОМИНАНИЯ
-  // ============================================================
-  function syncNotifyUI(){
-    document.getElementById('nLate').checked = !!notifyCfg.late;
-    document.getElementById('nEarly').checked = !!notifyCfg.early;
-    document.getElementById('nSched').checked = !!notifyCfg.sched;
-    document.getElementById('nTime').value = notifyCfg.time || '20:00';
-  }
-  document.getElementById('nLate').onchange = e=>{ if(!isOwner()){ e.target.checked = !e.target.checked; return; } notifyCfg.late = e.target.checked; save({skipSync:true}); };
-  document.getElementById('nEarly').onchange = e=>{ if(!isOwner()){ e.target.checked = !e.target.checked; return; } notifyCfg.early = e.target.checked; save({skipSync:true}); };
-  document.getElementById('nSched').onchange = e=>{ if(!isOwner()){ e.target.checked = !e.target.checked; return; } notifyCfg.sched = e.target.checked; save({skipSync:true}); };
-  document.getElementById('nTime').onchange = e=>{ if(!isOwner()) return; notifyCfg.time = e.target.value; save({skipSync:true}); };
-
-  async function requestPerm(){
-    if(!('Notification' in window)){ toast('Уведомления не поддерживаются'); return false; }
-    if(Notification.permission === 'granted') return true;
-    try{
-      const perm = await Notification.requestPermission();
-      if(perm !== 'granted'){ toast('Разрешение не дано'); return false; }
-      return true;
-    }catch(e){ toast('Ошибка запроса разрешения'); return false; }
-  }
-  function notifyOnce(title, body, key){
-    try{
-      const todayKey = isoDate(new Date());
-      const last = localStorage.getItem(NOTIFY_KEY + ':' + key);
-      if(last === todayKey) return;
-      new Notification(title, {body});
-      localStorage.setItem(NOTIFY_KEY + ':' + key, todayKey);
-    }catch(e){}
-  }
-  let reminderStarted = false;
-  function scheduleReminder(){
-    if(reminderStarted) return;
-    reminderStarted = true;
-    setInterval(()=>{
-      if(!isOwner()) return;
-      const all = dates().sort((a,b)=>b-a);
-      const now = new Date();
-      const g = goal();
-      if(notifyCfg.late && all.length){
-        const days = daysBetween(all[0], now);
-        if(days > g.max) notifyOnce('Трекер интервалов', `Прошло ${days} дн. с последней отметки (цель ${g.min}–${g.max}). Пора отметить.`, 'late');
-      }
-      if(notifyCfg.early && all.length >= 2){
-        const sortedAsc = [...all].sort((a,b)=>a-b);
-        const lastTwo = sortedAsc.slice(-2);
-        const diff = daysBetween(lastTwo[0], lastTwo[1]);
-        if(sameDay(lastTwo[1], now) && diff < g.min)
-          notifyOnce('Трекер интервалов', `Отметка была раньше цели (${diff} дн. при цели ${g.min}–${g.max}).`, 'early');
-      }
-      if(notifyCfg.sched){
-        const t = (notifyCfg.time || '20:00').split(':');
-        const hh = parseInt(t[0],10), mm = parseInt(t[1],10);
-        if(now.getHours() === hh && now.getMinutes() >= mm && now.getMinutes() < mm+5){
-          const days = all.length ? daysBetween(all[0], now) : null;
-          const body = days===null ? 'Отметьте первую эякуляцию, чтобы начать.'
-            : (days < g.min ? `Прошло ${days} дн., до цели ещё ${g.min-days}.`
-              : days <= g.max ? `Прошло ${days} дн. — окно открыто.`
-              : `Прошло ${days} дн. — пора отметить.`);
-          notifyOnce('Трекер интервалов', body, 'sched');
-        }
-      }
-    }, 60000);
-  }
-  ['nLate','nEarly','nSched'].forEach(id=>{
-    document.getElementById(id).addEventListener('change', async ()=>{
-      if(!isOwner()){ document.getElementById(id).checked = !document.getElementById(id).checked; return; }
-      if(document.getElementById(id).checked){
-        const ok = await requestPerm();
-        if(!ok){ document.getElementById(id).checked = false; notifyCfg[id==='nLate'?'late':id==='nEarly'?'early':'sched'] = false; save({skipSync:true}); }
-        else scheduleReminder();
-      }
-    });
-  });
-  if('Notification' in window && Notification.permission === 'granted') scheduleReminder();
-  syncNotifyUI();
-
-  // ============================================================
   // ОЧИСТКА
   // ============================================================
   document.getElementById('btnClear').onclick = ()=>{
@@ -808,18 +706,6 @@
       save(); render();
     }
   };
-  document.getElementById('btnResetWeek').onclick = ()=>{
-    if(!isOwner()) return;
-    const ws = startOfWeek(new Date());
-    const now = Date.now();
-    state.entries = state.entries.filter(e=>{
-      const keep = new Date(e.date) < ws;
-      if(!keep) state.tombstones[e.id] = now;
-      return keep;
-    });
-    save(); render();
-  };
-
   // ============================================================
   // СПРАВКА
   // ============================================================
@@ -852,6 +738,19 @@
     if(saved === 'owner' && hasOwnerPwd()){ mode = 'owner'; showApp(); }
     else if(saved === 'viewer'){ mode = 'viewer'; showApp(); }
     else showAuth();
+  })();
+
+  (function bindFallbackTokenToggle(){
+    const input = document.getElementById('syncTokenInput');
+    const toggle = document.getElementById('syncTokenToggle');
+    if(!input || !toggle) return;
+    if(toggle.dataset.bound === '1') return;
+    toggle.dataset.bound = '1';
+    toggle.addEventListener('click', ()=>{
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      toggle.textContent = show ? 'Скрыть' : 'Показать';
+    });
   })();
 
   if(window.TrackerSync){

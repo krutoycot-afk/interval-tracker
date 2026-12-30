@@ -117,18 +117,6 @@
   </div>
 
   <div class="card">
-    <div class="row">
-      <div>
-        <div class="label">Эта неделя (справочно)</div>
-        <div class="big" id="weekCount">0 <span class="unit">/ 3</span></div>
-      </div>
-      <div style="flex:1">
-        <div class="week" id="weekGrid"></div>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
     <div class="row" style="margin-bottom:6px">
       <div class="label">История отметок</div>
       <button class="btn-ghost" id="btnClear">Очистить всё</button>
@@ -143,20 +131,21 @@
     <div class="pager" id="pager"></div>
   </div>
 
-  <div class="card">
-    <div class="label">Напоминания</div>
-    <div class="notify-row">
-      <label><input type="checkbox" id="nLate"> «Пора» — интервал превысил верхнюю границу</label>
-      <label><input type="checkbox" id="nEarly"> «Рано» — отметка раньше нижней границы</label>
-      <label><input type="checkbox" id="nSched"> По расписанию — каждый день в
-        <input type="time" id="nTime" value="20:00"></label>
-    </div>
-  </div>
-
   <div class="card" id="syncCard">
     <div class="row" style="margin-bottom:6px">
       <div class="label">Синхронизация</div>
       <span class="sync-status" id="syncStatus">—</span>
+    </div>
+    <div class="sync-token-row" id="syncTokenWrap">
+      <div class="sync-token-field">
+        <input type="password" id="syncTokenInput" placeholder="GitHub токен (ghp_... / github_pat_...)" autocomplete="off">
+        <button class="btn-ghost" type="button" id="syncTokenToggle" title="Показать или скрыть токен">Показать</button>
+      </div>
+      <div class="sync-actions">
+        <button class="btn-ghost" id="syncTokenSave">Сохранить токен</button>
+        <button class="btn-ghost" id="syncTokenClear">Очистить</button>
+      </div>
+      <div class="label" id="syncTokenState" style="font-size:11px;margin-top:4px"></div>
     </div>
     <div class="sync-actions">
       <button class="btn-ghost" id="syncPush">Отправить</button>
@@ -164,7 +153,6 @@
     </div>
   </div>
 
-  <button class="btn-ghost reset" id="btnResetWeek">Сбросить текущую неделю</button>
 </div>
 
 <div class="modal-back" id="modal">

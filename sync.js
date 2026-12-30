@@ -1,9 +1,11 @@
 (function(global){
   'use strict';
 
+  const TOKEN_KEY = 'freq_gist_token_v9';
+
   const CONFIG = {
     GIST_ID: 'c9d2be045302dd6f9b552a214626406e',
-    GIST_TOKEN: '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',
+    GIST_TOKEN: '',
     GIST_FILE: 'freq-tracker-state.json',
     AUTO_SYNC: true,
     POLL_MS: 60000,
@@ -21,6 +23,27 @@
     onMerged: () => {}
   };
 
+  function getToken(){
+    try{
+      const saved = (localStorage.getItem(TOKEN_KEY) || '').trim();
+      if(saved) return saved;
+    }catch(e){}
+    return (CONFIG.GIST_TOKEN || '').trim();
+  }
+
+  function setToken(token){
+    const clean = (token || '').trim();
+    try{
+      if(clean) localStorage.setItem(TOKEN_KEY, clean);
+      else localStorage.removeItem(TOKEN_KEY);
+    }catch(e){}
+    updateTokenUI();
+  }
+
+  function hasToken(){
+    return !!getToken();
+  }
+
   function setStatus(text, cls){
     if(!statusEl) statusEl = document.getElementById('syncStatus');
     if(!statusEl) return;
@@ -28,14 +51,23 @@
     statusEl.className = 'sync-status' + (cls ? ' ' + cls : '');
   }
 
+  function updateTokenUI(){
+    const hint = document.getElementById('syncTokenState');
+    if(!hint) return;
+    hint.textContent = hasToken() ? 'токен задан локально' : 'токен не задан';
+  }
+
   async function gistFetch(method, body){
+    const headers = {
+      'Accept': 'application/vnd.github+json',
+      'Content-Type': 'application/json'
+    };
+    const token = getToken();
+    if(token) headers['Authorization'] = `Bearer ${token}`;
+
     const res = await fetch(`https://api.github.com/gists/${CONFIG.GIST_ID}`, {
       method,
-      headers: {
-        'Authorization': `Bearer ${CONFIG.GIST_TOKEN}`,
-        'Accept': 'application/vnd.github+json',
-        'Content-Type': 'application/json'
-      },
+      headers,
       body: body ? JSON.stringify(body) : undefined
     });
     if(!res.ok){
@@ -103,6 +135,10 @@
       setStatus('только владелец может отправлять', 'err');
       return;
     }
+    if(!hasToken()){
+      setStatus('сначала укажите токен', 'err');
+      return;
+    }
     try{
       setStatus('отправка…');
       const st = handlers.getState();
@@ -146,7 +182,7 @@
   }
 
   function schedulePush(){
-    if(!handlers.isOwner() || !CONFIG.AUTO_SYNC) return;
+    if(!handlers.isOwner() || !CONFIG.AUTO_SYNC || !hasToken()) return;
     if(pushTimer) clearTimeout(pushTimer);
     pushTimer = setTimeout(() => {
       pushTimer = null;
@@ -161,6 +197,35 @@
     }, CONFIG.POLL_MS);
   }
 
+  function bindTokenUI(){
+    const input = document.getElementById('syncTokenInput');
+    const saveBtn = document.getElementById('syncTokenSave');
+    const clearBtn = document.getElementById('syncTokenClear');
+    if(input && getToken()) input.value = getToken();
+    if(saveBtn){
+      saveBtn.onclick = () => {
+        if(!handlers.isOwner()){
+          setStatus('только владелец может менять токен', 'err');
+          return;
+        }
+        setToken(input ? input.value : '');
+        setStatus(hasToken() ? 'токен сохранён' : 'токен очищен', 'ok');
+      };
+    }
+    if(clearBtn){
+      clearBtn.onclick = () => {
+        if(!handlers.isOwner()){
+          setStatus('только владелец может менять токен', 'err');
+          return;
+        }
+        if(input) input.value = '';
+        setToken('');
+        setStatus('токен очищен', 'ok');
+      };
+    }
+    updateTokenUI();
+  }
+
   function init(opts){
     handlers = Object.assign(handlers, opts || {});
     statusEl = document.getElementById('syncStatus');
@@ -168,9 +233,10 @@
     const btnPull = document.getElementById('syncPull');
     if(btnPush) btnPush.onclick = () => push();
     if(btnPull) btnPull.onclick = () => pull(false);
+    bindTokenUI();
     pull(true);
     startAutoSync();
   }
 
-  global.TrackerSync = { init, push, pull, schedulePush };
+  global.TrackerSync = { init, push, pull, schedulePush, setToken, hasToken, updateTokenUI };
 })(window);
