@@ -541,20 +541,15 @@
     const prevDays = new Date(y, m, 0).getDate();
     const total = Math.ceil((firstDay + daysInMonth) / 7) * 7;
     const forecast = new Set();
+    let lastDay = null;
     if(sortedDesc.length){
-      let cursor = startOfDay(sortedDesc[0]);
-      const limit = new Date(y, m+1, 1);
-      let guard = 0;
-      while(cursor < limit && guard < 200){
-        for(let d=g.min; d<=g.max; d++){
-          const f = new Date(cursor); f.setDate(f.getDate()+d);
-          forecast.add(isoDate(f));
-        }
-        const next = new Date(cursor); next.setDate(next.getDate()+g.min);
-        if(next.getTime() === cursor.getTime()) break;
-        cursor = next; guard++;
+      lastDay = startOfDay(sortedDesc[0]);
+      for(let d=g.min; d<=g.max; d++){
+        const f = new Date(lastDay); f.setDate(f.getDate()+d);
+        forecast.add(isoDate(f));
       }
     }
+    const todayStart = startOfDay(now);
     const cal = document.getElementById('cal');
     cal.innerHTML = '';
     for(let i=0;i<total;i++){
@@ -563,14 +558,21 @@
       if(dayNum < 1){ d = new Date(y, m-1, prevDays + dayNum); other = true; }
       else if(dayNum > daysInMonth){ d = new Date(y, m+1, dayNum - daysInMonth); other = true; }
       else d = new Date(y, m, dayNum);
+      const dayStart = startOfDay(d);
       const done = allDates.some(x=>sameDay(x, d));
       const today = sameDay(d, now);
       const fc = forecast.has(isoDate(d));
+      const isPast = dayStart < todayStart;
+      const isFutureOrToday = dayStart >= todayStart;
+      const afterFirstMark = sortedDesc.length ? dayStart > startOfDay([...allDates].sort((a,b)=>a-b)[0]) : false;
       let cls = 'cd';
       if(other) cls += ' other';
       if(done) cls += ' done';
       if(today) cls += ' today';
-      if(fc && !done && !other) cls += ' forecast-soft';
+      if(!done && !other){
+        if(fc && isFutureOrToday) cls += ' forecast-soft';
+        else if(isPast && afterFirstMark && (!lastDay || dayStart > lastDay)) cls += ' missed-soft';
+      }
       const el = document.createElement('div');
       el.className = cls;
       el.textContent = d.getDate();
