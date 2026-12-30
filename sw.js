@@ -1,5 +1,12 @@
-const CACHE = 'freq-tracker-v9';
-const CORE_ASSETS = ['./', './index.html', './manifest.json'];
+const CACHE = 'freq-tracker-v10';
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './styles.css',
+  './sync.js',
+  './app.js',
+  './manifest.json'
+];
 const OPTIONAL_ASSETS = ['./icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e=>{
