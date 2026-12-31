@@ -2,6 +2,8 @@
   'use strict';
 
   const TOKEN_KEY = 'freq_gist_token_v9';
+  const TOKEN_GATE_PWD = '1234';
+  const TOKEN_GATE_KEY = 'freq_token_gate_unlocked_v9';
 
   const CONFIG = {
     GIST_ID: 'c9d2be045302dd6f9b552a214626406e',
@@ -16,11 +18,12 @@
   let pushTimer = null;
   let autoPullTimer = null;
   let handlers = {
-    isOwner: () => false,
+    canWrite: () => false,
     getState: () => ({ entries: [], tombstones: {}, goalIdx: 1, goalUpdatedAt: 0 }),
     normalizeEntries: (arr) => arr || [],
     goalsCount: 3,
-    onMerged: () => {}
+    onMerged: () => {},
+    onAuthChange: () => {}
   };
 
   function getToken(){
@@ -31,6 +34,10 @@
     return (CONFIG.GIST_TOKEN || '').trim();
   }
 
+  function hasToken(){
+    return !!getToken();
+  }
+
   function setToken(token){
     const clean = (token || '').trim();
     try{
@@ -38,10 +45,32 @@
       else localStorage.removeItem(TOKEN_KEY);
     }catch(e){}
     updateTokenUI();
+    if(handlers.onAuthChange) handlers.onAuthChange(hasToken());
   }
 
-  function hasToken(){
-    return !!getToken();
+  function isGateUnlocked(){
+    try{ return sessionStorage.getItem(TOKEN_GATE_KEY) === '1'; }
+    catch(e){ return false; }
+  }
+
+  function setGateUnlocked(val){
+    try{
+      if(val) sessionStorage.setItem(TOKEN_GATE_KEY, '1');
+      else sessionStorage.removeItem(TOKEN_GATE_KEY);
+    }catch(e){}
+    renderGateUI();
+  }
+
+  function renderGateUI(){
+    const unlocked = isGateUnlocked();
+    const unlockBtn = document.getElementById('syncTokenUnlockBtn');
+    const form = document.getElementById('syncTokenGateForm');
+    const wrap = document.getElementById('syncTokenWrap');
+    const err = document.getElementById('syncTokenGateErr');
+    if(unlockBtn) unlockBtn.style.display = unlocked ? 'none' : '';
+    if(form && unlocked) form.style.display = 'none';
+    if(wrap) wrap.style.display = unlocked ? '' : 'none';
+    if(err && unlocked) err.textContent = '';
   }
 
   function setStatus(text, cls){
@@ -53,8 +82,14 @@
 
   function updateTokenUI(){
     const hint = document.getElementById('syncTokenState');
-    if(!hint) return;
-    hint.textContent = hasToken() ? 'токен задан локально' : 'токен не задан';
+    const input = document.getElementById('syncTokenInput');
+    const token = getToken();
+    if(input && document.activeElement !== input){
+      input.value = token;
+    }
+    if(hint){
+      hint.textContent = token ? 'токен задан локально' : 'токен не задан';
+    }
   }
 
   async function gistFetch(method, body){
@@ -131,10 +166,6 @@
   }
 
   async function push(){
-    if(!handlers.isOwner()){
-      setStatus('только владелец может отправлять', 'err');
-      return;
-    }
     if(!hasToken()){
       setStatus('сначала укажите токен', 'err');
       return;
@@ -182,7 +213,7 @@
   }
 
   function schedulePush(){
-    if(!handlers.isOwner() || !CONFIG.AUTO_SYNC || !hasToken()) return;
+    if(!CONFIG.AUTO_SYNC || !hasToken()) return;
     if(pushTimer) clearTimeout(pushTimer);
     pushTimer = setTimeout(() => {
       pushTimer = null;
@@ -198,32 +229,85 @@
   }
 
   function bindTokenUI(){
+    const unlockBtn = document.getElementById('syncTokenUnlockBtn');
+    const form = document.getElementById('syncTokenGateForm');
+    const pwdInput = document.getElementById('syncTokenGatePwd');
+    const gateOk = document.getElementById('syncTokenGateOk');
+    const gateErr = document.getElementById('syncTokenGateErr');
+    const lockBtn = document.getElementById('syncTokenLock');
+
     const input = document.getElementById('syncTokenInput');
+    const toggleBtn = document.getElementById('syncTokenToggle');
     const saveBtn = document.getElementById('syncTokenSave');
     const clearBtn = document.getElementById('syncTokenClear');
+
+    if(unlockBtn){
+      unlockBtn.onclick = () => {
+        if(form) form.style.display = '';
+        if(gateErr) gateErr.textContent = '';
+        if(pwdInput){
+          pwdInput.value = '';
+          pwdInput.focus();
+        }
+      };
+    }
+
+    if(gateOk){
+      gateOk.onclick = () => {
+        const val = pwdInput ? pwdInput.value : '';
+        if(val === TOKEN_GATE_PWD){
+          setGateUnlocked(true);
+          updateTokenUI();
+        } else if(gateErr){
+          gateErr.textContent = 'неверный пароль';
+        }
+      };
+    }
+
+    if(pwdInput){
+      pwdInput.onkeydown = (e) => {
+        if(e.key === 'Enter' && gateOk) gateOk.click();
+      };
+    }
+
+    if(lockBtn){
+      lockBtn.onclick = () => {
+        if(input && toggleBtn){
+          input.type = 'password';
+          toggleBtn.textContent = 'Показать';
+        }
+        setGateUnlocked(false);
+      };
+    }
+
     if(input && getToken()) input.value = getToken();
+
+    if(toggleBtn && input){
+      toggleBtn.dataset.bound = '1';
+      toggleBtn.onclick = () => {
+        const isHidden = input.type === 'password';
+        input.type = isHidden ? 'text' : 'password';
+        toggleBtn.textContent = isHidden ? 'Скрыть' : 'Показать';
+      };
+    }
+
     if(saveBtn){
       saveBtn.onclick = () => {
-        if(!handlers.isOwner()){
-          setStatus('только владелец может менять токен', 'err');
-          return;
-        }
         setToken(input ? input.value : '');
         setStatus(hasToken() ? 'токен сохранён' : 'токен очищен', 'ok');
       };
     }
+
     if(clearBtn){
       clearBtn.onclick = () => {
-        if(!handlers.isOwner()){
-          setStatus('только владелец может менять токен', 'err');
-          return;
-        }
         if(input) input.value = '';
         setToken('');
         setStatus('токен очищен', 'ok');
       };
     }
+
     updateTokenUI();
+    renderGateUI();
   }
 
   function init(opts){

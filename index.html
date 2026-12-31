@@ -10,38 +10,12 @@
 </head>
 <body>
 
-<div id="authScreen">
-  <div class="box">
-    <h2>Трекер интервалов</h2>
-    <p>Выберите режим. Владелец может отмечать; наблюдатель — только смотреть.</p>
-    <div id="authChoose">
-      <button id="authOwner" class="btn-add">Войти как владелец</button>
-      <button id="authViewer" class="btn-ghost">Смотреть (только чтение)</button>
-    </div>
-    <div id="authSetup" style="display:none">
-      <div class="label" style="margin-bottom:6px;text-align:left">Пароль владельца ещё не задан. Придумайте:</div>
-      <input type="password" id="authNewPwd" placeholder="Новый пароль (мин. 4 символа)">
-      <input type="password" id="authNewPwd2" placeholder="Повторите пароль">
-      <button id="authSetOk" class="btn-add">Задать пароль и войти</button>
-      <div id="authSetupErr"></div>
-      <button class="back-link" id="authSetupBack">← Назад</button>
-    </div>
-    <div id="authPwdWrap" style="display:none">
-      <input type="password" id="authPwd" placeholder="Пароль владельца">
-      <button id="authOk" class="btn-add">Войти</button>
-      <div id="authErr"></div>
-      <button class="back-link" id="authPwdBack">← Назад</button>
-    </div>
-  </div>
-</div>
+<div class="mode-badge" id="modeBadge">чтение</div>
 
-<div class="mode-badge" id="modeBadge">наблюдатель</div>
-
-<div class="app" id="appRoot" style="display:none">
+<div class="app" id="appRoot">
   <div class="row" style="margin-bottom:4px">
     <h1>Трекер интервалов</h1>
     <div class="row" style="gap:6px">
-      <button class="btn-ghost" id="btnLogout" title="Сменить режим">Выйти</button>
       <button class="btn-ghost" id="btnTheme" title="Тема (T)">🌙</button>
     </div>
   </div>
@@ -136,16 +110,25 @@
       <div class="label">Синхронизация</div>
       <span class="sync-status" id="syncStatus">—</span>
     </div>
-    <div class="sync-token-row" id="syncTokenWrap">
-      <div class="sync-token-field">
-        <input type="password" id="syncTokenInput" placeholder="GitHub токен (ghp_... / github_pat_...)" autocomplete="off">
-        <button class="btn-ghost" type="button" id="syncTokenToggle" title="Показать или скрыть токен">Показать</button>
+    <div class="token-gate" id="syncTokenGate">
+      <button class="btn-ghost" type="button" id="syncTokenUnlockBtn">Ключ доступа (токен)</button>
+      <div class="token-gate-form" id="syncTokenGateForm" style="display:none">
+        <input type="password" id="syncTokenGatePwd" placeholder="Пароль для доступа к токену" autocomplete="off">
+        <button class="btn-ghost" type="button" id="syncTokenGateOk">Открыть</button>
+        <div class="label" id="syncTokenGateErr" style="font-size:11px;color:var(--bad);margin-top:4px;width:100%"></div>
       </div>
-      <div class="sync-actions">
-        <button class="btn-ghost" id="syncTokenSave">Сохранить токен</button>
-        <button class="btn-ghost" id="syncTokenClear">Очистить</button>
+      <div class="sync-token-row" id="syncTokenWrap" style="display:none">
+        <div class="sync-token-field">
+          <input type="password" id="syncTokenInput" placeholder="GitHub токен (ghp_... / github_pat_...)" autocomplete="off">
+          <button class="btn-ghost" type="button" id="syncTokenToggle" title="Показать или скрыть токен">Показать</button>
+        </div>
+        <div class="sync-actions">
+          <button class="btn-ghost" id="syncTokenSave">Сохранить токен</button>
+          <button class="btn-ghost" id="syncTokenClear">Очистить</button>
+          <button class="btn-ghost" type="button" id="syncTokenLock">Скрыть блок</button>
+        </div>
+        <div class="label" id="syncTokenState" style="font-size:11px;margin-top:4px"></div>
       </div>
-      <div class="label" id="syncTokenState" style="font-size:11px;margin-top:4px"></div>
     </div>
     <div class="sync-actions">
       <button class="btn-ghost" id="syncPush">Отправить</button>

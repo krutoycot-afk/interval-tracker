@@ -5,8 +5,6 @@
   const LEGACY_KEY = 'freq_tracker_v8';
   const GOAL_KEY = 'freq_goal_v9';
   const THEME_KEY = 'freq_theme_v9';
-  const OWNER_PWD_KEY = 'freq_owner_pwd_v8';
-  const MODE_KEY = 'freq_mode_session_v8';
 
   const GOALS = [
     {label:'1–2 дн', min:1, max:2,
@@ -20,7 +18,6 @@
   const DOW_NAMES = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
 
   function uid(){ return 'e_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,7); }
-  function startOfWeek(d){const x=new Date(d);const day=(x.getDay()+6)%7;x.setDate(x.getDate()-day);x.setHours(0,0,0,0);return x;}
   function startOfDay(d){const x=new Date(d);x.setHours(0,0,0,0);return x;}
   function fmt(d){return d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'});}
   function sameDay(a,b){return a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();}
@@ -38,101 +35,26 @@
     toastTimer=setTimeout(()=>t.classList.remove('show'),2000);
   }
 
-  // ============================================================
-  // РЕЖИМ (ЗАЩИТА ОТ СЛУЧАЙНЫХ ПРАВОК)
-  // ============================================================
-  let mode = 'viewer';
-  function isOwner(){ return mode === 'owner'; }
+  function canWrite(){
+    return !!(window.TrackerSync && window.TrackerSync.hasToken && window.TrackerSync.hasToken());
+  }
 
-  const authScreen   = document.getElementById('authScreen');
-  const authChoose   = document.getElementById('authChoose');
-  const authOwnerBtn = document.getElementById('authOwner');
-  const authViewerBtn= document.getElementById('authViewer');
-  const authPwdWrap  = document.getElementById('authPwdWrap');
-  const authSetup    = document.getElementById('authSetup');
-  const authErr      = document.getElementById('authErr');
-  const authSetupErr = document.getElementById('authSetupErr');
-  const appRoot      = document.getElementById('appRoot');
-  const modeBadge    = document.getElementById('modeBadge');
-
-  function hasOwnerPwd(){
-    try{ return !!localStorage.getItem(OWNER_PWD_KEY); }catch(e){ return false; }
-  }
-  function showAuth(){
-    authScreen.classList.add('show');
-    appRoot.style.display = 'none';
-    authChoose.style.display = '';
-    authPwdWrap.style.display = 'none';
-    authSetup.style.display = 'none';
-    authErr.textContent = '';
-    authSetupErr.textContent = '';
-  }
-  function showApp(){
-    authScreen.classList.remove('show');
-    appRoot.style.display = '';
-    applyMode();
-    render();
-  }
-  function enterMode(m){
-    mode = m;
-    try{ sessionStorage.setItem(MODE_KEY, m); }catch(e){}
-    showApp();
-  }
+  const modeBadge = document.getElementById('modeBadge');
   function applyMode(){
-    const owner = isOwner();
-    modeBadge.textContent = owner ? 'владелец' : 'наблюдатель';
-    modeBadge.className = 'mode-badge' + (owner ? ' owner' : '');
-    ['btnAdd','btnClear','btnResetWeek','syncPush','btnImport','syncTokenWrap'].forEach(id=>{
+    const writable = canWrite();
+    if(modeBadge){
+      modeBadge.textContent = writable ? 'запись (токен)' : 'чтение';
+      modeBadge.className = 'mode-badge' + (writable ? ' owner' : '');
+    }
+    ['btnAdd','btnClear','syncPush','btnImport'].forEach(id=>{
       const el = document.getElementById(id);
-      if(el) el.style.display = owner ? '' : 'none';
+      if(el) el.style.display = writable ? '' : 'none';
     });
-    if(!owner){
+    if(!writable){
       const modal = document.getElementById('modal');
       if(modal) modal.classList.remove('open');
     }
   }
-
-  authOwnerBtn.onclick = ()=>{
-    authChoose.style.display = 'none';
-    if(hasOwnerPwd()){
-      authPwdWrap.style.display = 'block';
-      document.getElementById('authPwd').value = '';
-      authErr.textContent = '';
-      document.getElementById('authPwd').focus();
-    } else {
-      authSetup.style.display = 'block';
-      document.getElementById('authNewPwd').value = '';
-      document.getElementById('authNewPwd2').value = '';
-      authSetupErr.textContent = '';
-      document.getElementById('authNewPwd').focus();
-    }
-  };
-  authViewerBtn.onclick = ()=> enterMode('viewer');
-  document.getElementById('authPwdBack').onclick = ()=>{ authPwdWrap.style.display='none'; authChoose.style.display=''; authErr.textContent=''; };
-  document.getElementById('authSetupBack').onclick = ()=>{ authSetup.style.display='none'; authChoose.style.display=''; authSetupErr.textContent=''; };
-  document.getElementById('authOk').onclick = ()=>{
-    const p = document.getElementById('authPwd').value;
-    let stored = null;
-    try{ stored = localStorage.getItem(OWNER_PWD_KEY); }catch(e){}
-    if(stored && p === stored) enterMode('owner');
-    else authErr.textContent = 'Неверный пароль';
-  };
-  document.getElementById('authSetOk').onclick = ()=>{
-    const p1 = document.getElementById('authNewPwd').value;
-    const p2 = document.getElementById('authNewPwd2').value;
-    if(p1.length < 4){ authSetupErr.textContent = 'Минимум 4 символа'; return; }
-    if(p1 !== p2){ authSetupErr.textContent = 'Пароли не совпадают'; return; }
-    try{ localStorage.setItem(OWNER_PWD_KEY, p1); }
-    catch(e){ authSetupErr.textContent = 'Не удалось сохранить пароль'; return; }
-    enterMode('owner');
-  };
-  document.getElementById('btnLogout').onclick = ()=>{
-    try{ sessionStorage.removeItem(MODE_KEY); }catch(e){}
-    mode = 'viewer';
-    const modal = document.getElementById('modal');
-    if(modal) modal.classList.remove('open');
-    showAuth();
-  };
 
   // ============================================================
   // ДАННЫЕ
@@ -192,6 +114,7 @@
   function goal(){ return GOALS[state.goalIdx]; }
 
   function deleteEntry(entry){
+    if(!canWrite()) return;
     const now = Date.now();
     state.entries = state.entries.filter(x => x.id !== entry.id);
     state.tombstones[entry.id] = now;
@@ -242,7 +165,7 @@
       el.className = 'goal-chip' + (i===state.goalIdx ? ' active' : '');
       el.textContent = g.label;
       el.onclick = ()=>{
-        if(!isOwner()) return;
+        if(!canWrite()) return;
         state.goalIdx = i;
         state.goalUpdatedAt = Date.now();
         save(); renderGoalChips(); render();
@@ -390,7 +313,7 @@
       html += `</span>`;
       item.innerHTML = html;
 
-      if(isOwner()){
+      if(canWrite()){
         const acts = document.createElement('div');
         acts.className = 'hist-actions';
         const edit = document.createElement('button');
@@ -522,11 +445,10 @@
 
     const todayStart = startOfDay(now);
     const forecast = new Set();
-    let lastDay = null;
     let forecastActive = false;
 
     if(sortedDesc.length){
-      lastDay = startOfDay(sortedDesc[0]);
+      const lastDay = startOfDay(sortedDesc[0]);
       const daysSinceLast = daysBetween(lastDay, todayStart);
       if(daysSinceLast <= g.max){
         forecastActive = true;
@@ -538,7 +460,6 @@
       }
     }
 
-    const firstDayStart = sortedDesc.length ? startOfDay([...allDates].sort((a,b)=>a-b)[0]) : null;
     const cal = document.getElementById('cal');
     cal.innerHTML = '';
     for(let i=0;i<total;i++){
@@ -547,19 +468,14 @@
       if(dayNum < 1){ d = new Date(y, m-1, prevDays + dayNum); other = true; }
       else if(dayNum > daysInMonth){ d = new Date(y, m+1, dayNum - daysInMonth); other = true; }
       else d = new Date(y, m, dayNum);
-      const dayStart = startOfDay(d);
       const done = allDates.some(x=>sameDay(x, d));
       const today = sameDay(d, now);
       const fc = forecastActive && forecast.has(isoDate(d));
-      const isPast = dayStart < todayStart;
-      const afterFirstMark = firstDayStart ? dayStart > firstDayStart : false;
       let cls = 'cd';
       if(other) cls += ' other';
       if(done) cls += ' done';
       if(today) cls += ' today';
-      if(!done && fc){
-        cls += ' forecast-soft';
-      }
+      if(!done && fc) cls += ' forecast-soft';
       const el = document.createElement('div');
       el.className = cls;
       el.textContent = d.getDate();
@@ -590,7 +506,7 @@
   let editingId = null;
 
   function openModal(existing){
-    if(!isOwner()) return;
+    if(!canWrite()) return;
     const d = document.getElementById('mDate');
     const noteEl = document.getElementById('mNote');
     const titleEl = document.getElementById('modalTitle');
@@ -618,7 +534,7 @@
   document.getElementById('mCancel').onclick = closeModal;
   modal.addEventListener('click', e=>{ if(e.target===modal) closeModal(); });
   document.getElementById('mOk').onclick = ()=>{
-    if(!isOwner()) return;
+    if(!canWrite()) return;
     const dVal = document.getElementById('mDate').value;
     const note = document.getElementById('mNote').value.trim();
     if(!dVal){ toast('Укажите дату'); return; }
@@ -654,9 +570,9 @@
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
   };
-  document.getElementById('btnImport').onclick = ()=>{ if(!isOwner()) return; document.getElementById('fileImport').click(); };
+  document.getElementById('btnImport').onclick = ()=>{ if(!canWrite()) return; document.getElementById('fileImport').click(); };
   document.getElementById('fileImport').onchange = (ev)=>{
-    if(!isOwner()) return;
+    if(!canWrite()) return;
     const f = ev.target.files[0]; if(!f) return;
     const r = new FileReader();
     r.onload = ()=>{
@@ -698,7 +614,7 @@
   // ОЧИСТКА
   // ============================================================
   document.getElementById('btnClear').onclick = ()=>{
-    if(!isOwner()) return;
+    if(!canWrite()) return;
     if(confirm('Удалить все отметки?')){
       const now = Date.now();
       state.entries.forEach(e=>{ state.tombstones[e.id] = now; });
@@ -706,6 +622,7 @@
       save(); render();
     }
   };
+
   // ============================================================
   // СПРАВКА
   // ============================================================
@@ -720,7 +637,7 @@
   document.addEventListener('keydown', e=>{
     if(e.target && e.target.matches && e.target.matches('input,textarea,select')) return;
     if(modal.classList.contains('open')) return;
-    if(e.key === 'a' || e.key === 'A'){ e.preventDefault(); if(isOwner()) openModal(null); }
+    if(e.key === 'a' || e.key === 'A'){ e.preventDefault(); if(canWrite()) openModal(null); }
     if(e.key === 't' || e.key === 'T'){ e.preventDefault(); document.getElementById('btnTheme').click(); }
     if(e.key === 'p' || e.key === 'P'){ e.preventDefault(); window.print(); }
   });
@@ -732,35 +649,21 @@
     navigator.serviceWorker.register('sw.js').catch(()=>{});
   }
 
-  (function initAuth(){
-    let saved = null;
-    try{ saved = sessionStorage.getItem(MODE_KEY); }catch(e){}
-    if(saved === 'owner' && hasOwnerPwd()){ mode = 'owner'; showApp(); }
-    else if(saved === 'viewer'){ mode = 'viewer'; showApp(); }
-    else showAuth();
-  })();
-
-  (function bindFallbackTokenToggle(){
-    const input = document.getElementById('syncTokenInput');
-    const toggle = document.getElementById('syncTokenToggle');
-    if(!input || !toggle) return;
-    if(toggle.dataset.bound === '1') return;
-    toggle.dataset.bound = '1';
-    toggle.addEventListener('click', ()=>{
-      const show = input.type === 'password';
-      input.type = show ? 'text' : 'password';
-      toggle.textContent = show ? 'Скрыть' : 'Показать';
-    });
-  })();
+  applyMode();
+  render();
 
   if(window.TrackerSync){
     window.TrackerSync.init({
-      isOwner,
+      canWrite,
       getState: () => state,
       normalizeEntries,
       goalsCount: GOALS.length,
       onMerged: () => {
         save({ skipSync: true });
+        render();
+      },
+      onAuthChange: () => {
+        applyMode();
         render();
       }
     });
