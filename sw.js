@@ -1,4 +1,4 @@
-const CACHE_NAME = 'freq-tracker-v16';
+const CACHE_NAME = 'freq-tracker-v18';
 const ASSETS = [
   './',
   './index.html',

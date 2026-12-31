@@ -2,7 +2,7 @@
   'use strict';
 
   const TOKEN_KEY = 'freq_gist_token_v9';
-  const TOKEN_GATE_PWD = '1234';
+  const TOKEN_GATE_PWD = '13579';
   const TOKEN_GATE_KEY = 'freq_token_gate_unlocked_v9';
 
   const CONFIG = {

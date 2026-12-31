@@ -94,6 +94,7 @@
 
   let histFilter = 'all';
   let histPage = 0;
+  let printModeAll = false;
   const PAGE_SIZE = 10;
 
   function save(opts){
@@ -194,6 +195,11 @@
     const sortedDesc = [...allDates].sort((a,b)=>b-a);
     const g = goal();
 
+    const pm = document.getElementById('printMeta');
+    if(pm){
+      pm.textContent = `Сформировано: ${now.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric'})} · Цель: ${g.label} · Отметок: ${allDates.length}`;
+    }
+
     const ring = document.getElementById('ringProgress');
     const C = 2*Math.PI*42;
     let daysSince = null;
@@ -287,7 +293,7 @@
       clsMap.set(asc[i].id, classify(diff, g));
     }
     let filtered = sorted;
-    if(histFilter !== 'all') filtered = sorted.filter(e=> clsMap.get(e.id) === histFilter);
+    if(!printModeAll && histFilter !== 'all') filtered = sorted.filter(e=> clsMap.get(e.id) === histFilter);
     if(!filtered.length){
       hist.innerHTML = '<div class="empty">Нет записей по фильтру.</div>';
       document.getElementById('pager').innerHTML = '';
@@ -296,8 +302,7 @@
     const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     if(histPage >= pages) histPage = pages-1;
     if(histPage < 0) histPage = 0;
-    const start = histPage * PAGE_SIZE;
-    const slice = filtered.slice(start, start + PAGE_SIZE);
+    const slice = printModeAll ? filtered : filtered.slice(histPage * PAGE_SIZE, histPage * PAGE_SIZE + PAGE_SIZE);
 
     slice.forEach(e=>{
       const d = new Date(e.date);
@@ -333,6 +338,7 @@
 
     const pager = document.getElementById('pager');
     pager.innerHTML = '';
+    if(printModeAll) return;
     const prev = document.createElement('button');
     prev.className = 'btn-ghost'; prev.textContent = '‹';
     prev.disabled = histPage === 0;
@@ -364,12 +370,14 @@
     }
     const W = 320, H = 140, padL = 22, padB = 18, padT = 8;
     const maxV = Math.max(g.max+2, ...recent.map(r=>r.diff), 5);
-    const bw = (W - padL - 4) / recent.length - 3;
+    const slotW = (W - padL - 4) / recent.length;
+    const bw = Math.min(28, Math.max(4, slotW - 3));
+    const step = recent.length <= 6 ? Math.max(bw + 6, slotW) : slotW;
     const y1 = H - padB - (g.max/maxV)*(H-padT-padB);
     const y2 = H - padB - (g.min/maxV)*(H-padT-padB);
     let html = `<rect class="goal-band" x="${padL}" y="${y1}" width="${W-padL-4}" height="${Math.max(y2-y1,1)}"/>`;
     recent.forEach((r,i)=>{
-      const x = padL + i*(bw+3) + 2;
+      const x = padL + i*step + 2;
       const h = (r.diff/maxV)*(H-padT-padB);
       const y = H - padB - h;
       let cls = 'bar';
@@ -608,7 +616,21 @@
     r.readAsText(f);
     ev.target.value = '';
   };
-  document.getElementById('btnPrint').onclick = ()=> window.print();
+
+  function doPrint(){
+    printModeAll = true;
+    render();
+    window.print();
+  }
+  window.addEventListener('beforeprint', ()=>{
+    printModeAll = true;
+    render();
+  });
+  window.addEventListener('afterprint', ()=>{
+    printModeAll = false;
+    render();
+  });
+  document.getElementById('btnPrint').onclick = doPrint;
 
   // ============================================================
   // ОЧИСТКА
@@ -639,7 +661,7 @@
     if(modal.classList.contains('open')) return;
     if(e.key === 'a' || e.key === 'A'){ e.preventDefault(); if(canWrite()) openModal(null); }
     if(e.key === 't' || e.key === 'T'){ e.preventDefault(); document.getElementById('btnTheme').click(); }
-    if(e.key === 'p' || e.key === 'P'){ e.preventDefault(); window.print(); }
+    if(e.key === 'p' || e.key === 'P'){ e.preventDefault(); doPrint(); }
   });
 
   // ============================================================
